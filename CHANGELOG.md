@@ -2,6 +2,14 @@
 
 All notable changes to the contracts. Versioning follows [POLICY.md](POLICY.md).
 
+## v1.1.0 (unreleased)
+
+Adds the auth contract (CC-1468). OpenAPI and webhook events are unchanged.
+
+- **Auth:** `auth/v1/` describes how apps sign in through the identity service (CC-1185) and how APIs check its tokens: discovery, authorization code with PKCE, silent sign-in with `prompt=none`, refresh-token rotation, sign-out, and access token and id_token claims. JSON Schemas and examples for the discovery document, the token response and both tokens, and `scripts/validate-auth.mjs` to check them. Roles and permissions come from `GET /api/v1/user/access-status` and `GET /api/v1/user/permissions`, not from tokens.
+- **Superseded:** CityCatalyst's own OAuth endpoints (`/api/v1/oauth/metadata`, `/api/v1/token`) for new apps. They stay in the v1 OpenAPI and are not deprecated yet.
+- **Policy:** the auth contract is covered, with its own list of breaking changes.
+
 ## v1.0.1 (2026-11-12)
 
 Corrected snapshot. **Use this instead of v1.0.0.**

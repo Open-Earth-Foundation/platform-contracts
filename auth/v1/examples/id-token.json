@@ -1,0 +1,12 @@
+{
+  "iss": "https://identity.example.org",
+  "sub": "11111111-1111-4111-8111-111111111111",
+  "aud": "crva-web",
+  "exp": 1790000900,
+  "iat": 1790000000,
+  "amr": ["pwd", "otp"],
+  "org_ids": [],
+  "email": "user@example.org",
+  "name": "Example User",
+  "nonce": "n-0S6_WzA2Mj"
+}

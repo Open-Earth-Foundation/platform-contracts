@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Open-Earth-Foundation/platform-contracts/auth/v1/discovery.schema.json",
+  "title": "Identity discovery document (v1)",
+  "description": "Served at {issuer}/.well-known/openid-configuration/. Lists the fields and values apps can rely on. Read endpoint URLs from it instead of building them. Consumers MUST ignore unknown fields.",
+  "type": "object",
+  "required": [
+    "issuer", "authorization_endpoint", "token_endpoint", "userinfo_endpoint", "revocation_endpoint",
+    "introspection_endpoint", "end_session_endpoint", "jwks_uri", "scopes_supported", "response_types_supported",
+    "grant_types_supported", "id_token_signing_alg_values_supported", "token_endpoint_auth_methods_supported",
+    "code_challenge_methods_supported"
+  ],
+  "properties": {
+    "issuer": { "type": "string", "format": "uri" },
+    "authorization_endpoint": { "type": "string", "format": "uri" },
+    "token_endpoint": { "type": "string", "format": "uri" },
+    "userinfo_endpoint": { "type": "string", "format": "uri" },
+    "revocation_endpoint": { "type": "string", "format": "uri" },
+    "introspection_endpoint": { "type": "string", "format": "uri" },
+    "end_session_endpoint": { "type": "string", "format": "uri" },
+    "jwks_uri": { "type": "string", "format": "uri" },
+    "scopes_supported": { "type": "array", "items": { "type": "string" }, "allOf": [{ "contains": { "const": "openid" } }, { "contains": { "const": "read" } }, { "contains": { "const": "write" } }] },
+    "response_types_supported": { "type": "array", "contains": { "const": "code" } },
+    "grant_types_supported": { "type": "array", "allOf": [{ "contains": { "const": "authorization_code" } }, { "contains": { "const": "refresh_token" } }] },
+    "id_token_signing_alg_values_supported": { "type": "array", "items": { "const": "RS256" }, "minItems": 1 },
+    "token_endpoint_auth_methods_supported": { "type": "array", "allOf": [{ "contains": { "const": "none" } }, { "contains": { "const": "client_secret_basic" } }] },
+    "code_challenge_methods_supported": { "type": "array", "items": { "const": "S256" }, "minItems": 1 }
+  }
+}

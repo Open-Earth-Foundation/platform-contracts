@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Open-Earth-Foundation/platform-contracts/auth/v1/id-token.schema.json",
+  "title": "id_token claims (v1)",
+  "description": "Payload of an OpenID Connect id_token issued by the platform identity service. JWT header: alg RS256, typ JWT, kid of a JWKS key. For the app only: never send it to an API. Consumers MUST ignore unknown claims.",
+  "type": "object",
+  "required": ["iss", "sub", "aud", "exp", "iat", "amr", "org_ids"],
+  "properties": {
+    "iss": { "type": "string", "format": "uri" },
+    "sub": { "type": "string", "format": "uuid", "description": "The user id. Equals User.userId in CityCatalyst." },
+    "aud": { "type": "string", "minLength": 1, "description": "The client_id of the app that asked for the token." },
+    "exp": { "type": "integer", "description": "15 minutes after iat." },
+    "iat": { "type": "integer" },
+    "amr": {
+      "type": "array",
+      "items": { "enum": ["pwd", "otp"] },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "How the user signed in: [\"pwd\"] or [\"pwd\", \"otp\"]."
+    },
+    "org_ids": {
+      "type": "array",
+      "items": { "type": "string", "format": "uuid" },
+      "description": "Always empty in v1. A hint at most; never decides access."
+    },
+    "email": { "type": "string", "format": "email" },
+    "name": { "type": "string" },
+    "nonce": { "type": "string", "maxLength": 255, "description": "The nonce from the authorization request, unchanged." }
+  }
+}
