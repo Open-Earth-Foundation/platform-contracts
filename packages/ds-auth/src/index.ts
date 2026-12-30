@@ -20,3 +20,15 @@ export {
   type AuthStore,
   type StoreKey,
 } from "./client.js";
+export { createEndSessionUrl, revokeRefreshToken } from "./sign-out.js";
+export {
+  createCityCatalystClient,
+  type AccessContext,
+  type AccessStatus,
+  type CityCatalystClient,
+  type CityCatalystClientOptions,
+  type CityCatalystUser,
+  type ContextAccess,
+  type ContextRole,
+  type PlatformRole,
+} from "./roles.js";
