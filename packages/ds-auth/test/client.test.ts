@@ -11,7 +11,13 @@ const REDIRECT = "https://crva.example/auth/callback/";
 function fakeIdentity() {
   const live = new Set<string>();
   let issued = 0;
-  const state = { nonce: "", refreshes: 0, discoveries: 0 };
+  const state = {
+    nonce: "",
+    refreshes: 0,
+    discoveries: 0,
+    revoked: [] as Record<string, string>[],
+    revocationDown: false,
+  };
   const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
     const target = String(url);
     if (target === `${ISSUER}/.well-known/openid-configuration/`) {
@@ -19,9 +25,15 @@ function fakeIdentity() {
       return jsonResponse(discovery);
     }
     if (target === discovery.jwks_uri) return jsonResponse(jwks);
+    const body = new URLSearchParams(init?.body as string);
+    if (target === discovery.revocation_endpoint) {
+      if (state.revocationDown) throw new Error("ECONNREFUSED");
+      state.revoked.push(Object.fromEntries(body));
+      live.delete(body.get("token")!);
+      return new Response(null, { status: 200 });
+    }
     if (target !== discovery.token_endpoint) return jsonResponse({}, 404);
 
-    const body = new URLSearchParams(init?.body as string);
     const next = () => {
       const token = `rt-${++issued}`;
       live.add(token);
@@ -48,6 +60,7 @@ function setup() {
     issuer: ISSUER,
     clientId: "crva-web",
     redirectUri: REDIRECT,
+    postLogoutRedirectUri: "https://crva.example/signed-out/",
     fetch: identity.fetchFn,
     now: () => time,
   });
@@ -171,5 +184,45 @@ describe("createAuthClient: access tokens", () => {
     const store = await signedIn();
     await client.clearSession(store);
     expect(await client.getSession(store)).toBeUndefined();
+  });
+});
+
+describe("createAuthClient: signing out", () => {
+  it("revokes the refresh token, clears the session and ends the identity session", async () => {
+    const { client, identity, signedIn } = setup();
+    const store = await signedIn();
+    const { url, revoked } = await client.signOut(store);
+    expect(revoked).toBe(true);
+    expect(identity.state.revoked).toEqual([{ token: "rt-1", token_type_hint: "refresh_token", client_id: "crva-web" }]);
+    expect(identity.live.has("rt-1")).toBe(false);
+    expect(await client.getSession(store)).toBeUndefined();
+    const end = new URL(url);
+    expect(end.origin + end.pathname).toBe(discovery.end_session_endpoint);
+    expect(Object.fromEntries(end.searchParams)).toEqual({
+      client_id: "crva-web",
+      post_logout_redirect_uri: "https://crva.example/signed-out/",
+    });
+  });
+
+  it("signs the app out even when revocation fails", async () => {
+    const { client, identity, signedIn } = setup();
+    const store = await signedIn();
+    identity.state.revocationDown = true;
+    const { url, revoked } = await client.signOut(store);
+    expect(revoked).toBe(false);
+    expect(url).toContain(discovery.end_session_endpoint);
+    expect(store.values.has("session")).toBe(false);
+  });
+
+  it("still ends the identity session when the app has no session", async () => {
+    const { client, identity } = setup();
+    const { url } = await client.signOut(memoryStore());
+    expect(url).toContain(discovery.end_session_endpoint);
+    expect(identity.state.revoked).toEqual([]);
+  });
+
+  it("needs a post-logout redirect URI", async () => {
+    const client = createAuthClient({ issuer: ISSUER, clientId: "crva-web", redirectUri: REDIRECT, fetch: vi.fn() });
+    await expect(client.signOut(memoryStore())).rejects.toMatchObject({ code: "invalid_request" });
   });
 });

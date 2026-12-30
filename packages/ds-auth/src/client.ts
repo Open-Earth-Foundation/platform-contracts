@@ -3,6 +3,7 @@ import { fetchDiscovery, type Discovery } from "./discovery.js";
 import { AuthError } from "./errors.js";
 import type { IdTokenClaims } from "./id-token.js";
 import { Jwks } from "./jwt.js";
+import { createEndSessionUrl, revokeRefreshToken } from "./sign-out.js";
 import { exchangeCode, refreshTokens, type TokenSet } from "./tokens.js";
 
 /**
@@ -31,6 +32,8 @@ export interface AuthClientOptions {
   clientId: string;
   /** Registered exactly, including the trailing slash. */
   redirectUri: string;
+  /** Where identity sends the user after sign-out. Registered exactly for the client. */
+  postLogoutRedirectUri?: string;
   /** Default `["openid", "read", "write"]`. */
   scopes?: Scope[];
   /** Refresh this long before the access token expires. Default 60 s. */
@@ -50,8 +53,15 @@ export interface AuthClient {
   getAccessToken(store: AuthStore): Promise<string>;
   /** The signed-in session, or undefined. Does not refresh. */
   getSession(store: AuthStore): Promise<AuthSession | undefined>;
-  /** Forgets the app session. Signing out of identity and revoking the token is CC-1471. */
+  /** Forgets the app session only. The identity session stays, so a silent sign-in would succeed again. */
   clearSession(store: AuthStore): Promise<void>;
+  /**
+   * Signs out everywhere: clears the app session, revokes the refresh token,
+   * and returns the identity URL to redirect to, which ends the identity
+   * session for every app. `revoked` is false when revocation failed; the app
+   * is signed out anyway.
+   */
+  signOut(store: AuthStore): Promise<{ url: string; revoked: boolean }>;
 }
 
 const DEFAULT_SCOPES: Scope[] = ["openid", "read", "write"];
@@ -169,6 +179,29 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     async clearSession(store) {
       await store.delete("session");
       await store.delete("pending");
+    },
+
+    async signOut(store) {
+      if (!options.postLogoutRedirectUri) {
+        throw new AuthError("invalid_request", "set postLogoutRedirectUri to sign out of identity");
+      }
+      const discovered = await getDiscovery();
+      const session = await getSession(store);
+      // The app is signed out first, whatever happens with revocation.
+      await store.delete("session");
+      await store.delete("pending");
+      const revoked = session
+        ? await revokeRefreshToken(
+            discovered,
+            { clientId: options.clientId, refreshToken: session.tokens.refreshToken },
+            fetchFn,
+          )
+        : true;
+      const url = createEndSessionUrl(discovered, {
+        clientId: options.clientId,
+        postLogoutRedirectUri: options.postLogoutRedirectUri,
+      });
+      return { url, revoked };
     },
   };
 }

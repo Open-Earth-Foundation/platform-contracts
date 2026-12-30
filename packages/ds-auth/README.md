@@ -4,7 +4,7 @@ Sign users in to Digital Service apps through the platform identity service ([co
 
 > **Run it on the app's server.** Discovery, the JWKS, the code exchange and refreshes all happen on the app's own server (a Next.js route handler, for example). The browser only navigates: to the app's login route, to the identity sign-in page, and back to the app's callback route. Tokens never reach the browser; the app keeps them in its own server session and adds the access token when it calls APIs. This needs no CORS on the identity service.
 
-**Status: 0.1, in progress ([CC-1186](https://linear.app/openearth/issue/CC-1186)).** Sign-in, the verified user and access tokens with refresh work and are tested. Sign-out and roles are next.
+**Status: 0.1, in progress ([CC-1186](https://linear.app/openearth/issue/CC-1186)).** Sign-in, access tokens with refresh, sign-out and roles work and are tested. The example app is next.
 
 | Part | Status |
 | --- | --- |
@@ -14,8 +14,8 @@ Sign users in to Digital Service apps through the platform identity service ([co
 | Code exchange and refresh with rotation: `exchangeCode`, `refreshTokens` | Done |
 | id_token check on sign-in: RS256 with the JWKS `kid`, `typ` JWT, `iss`, `aud` = client id, `exp`, `nonce`: `verifyIdToken`, run by `exchangeCode` | Done |
 | `createAuthClient` for the app server: keeps the pending sign-in and the tokens in the app's store, refreshes before expiry, one refresh at a time | Done |
-| Sign-out: `end_session_endpoint` and revoking the refresh token | Next |
-| Roles and permissions from CityCatalyst (`/api/v1/user/access-status`, `/api/v1/user/permissions`) | Next |
+| Sign-out: `signOut` revokes the refresh token and ends the identity session (`end_session_endpoint`) | Done |
+| Roles and permissions from CityCatalyst: `createCityCatalystClient` (`/api/v1/user`, `/user/access-status`, `/user/permissions`) | Done |
 | Access token check for APIs (JWKS, `typ: at+jwt`, issuer, audience, scope) | Next |
 | Example app wired end to end (the CRVA app) | Next |
 
@@ -44,6 +44,7 @@ export const auth = createAuthClient({
   issuer: process.env.IDENTITY_ISSUER!,
   clientId: "crva-web",
   redirectUri: "https://crva.example/auth/callback/", // registered exactly, trailing slash included
+  postLogoutRedirectUri: "https://crva.example/signed-out/", // registered exactly too
 });
 
 /**
@@ -99,11 +100,47 @@ await fetch(`${process.env.CITYCATALYST_URL}/api/v1/user/access-status`, {
 
 **Refreshing.** Refresh tokens rotate: the one sent stops working. The client stores the new one before returning, and requests that arrive together, even with copies of the same session cookie, share one refresh. That holds inside one server process. With several instances behind a load balancer, two can still refresh the same token at once and one gets `invalid_grant`; route a user to one instance, or keep sessions in a shared store with a lock.
 
-**Roles.** Tokens only identify the user. Ask CityCatalyst's API what they may do.
+## Sign users out
 
-### Building blocks
+```ts
+// app/auth/logout/route.ts
+export async function POST() {
+  const { url } = await auth.signOut(await authStore());
+  return Response.redirect(url);
+}
+```
 
-`createAuthClient` is built from these, exported for apps with other needs: `fetchDiscovery`, `createAuthorizationRequest`, `parseCallback`, `exchangeCode`, `refreshTokens`, `verifyIdToken` and `Jwks`. `exchangeCode` throws `invalid_id_token` when the id_token is missing or fails a check: never read claims from an id_token yourself.
+`signOut` clears the app session first, then revokes the refresh token, then returns the identity URL that ends the identity session. Every app is then signed out on its next silent sign-in. `revoked` is false when the identity service could not be reached; the user is signed out of the app anyway, and the token expires on its own. `clearSession` signs out of this app only.
+
+## Roles and permissions
+
+Tokens only identify the user. What they may do lives in CityCatalyst, asked with the user's access token:
+
+```ts
+import { createCityCatalystClient } from "@open-earth-foundation/ds-auth";
+
+const store = await authStore();
+const citycatalyst = createCityCatalystClient({
+  baseUrl: process.env.CITYCATALYST_URL!,
+  getAccessToken: () => auth.getAccessToken(store),
+});
+
+const user = await citycatalyst.getUser();            // role: "admin" (OEF) or "user"
+const status = await citycatalyst.getAccessStatus();  // isOrgOwner / isProjectAdmin / isCollaborator
+const access = await citycatalyst.checkAccess({ cityId }); // hasAccess, role: ORG_ADMIN … NO_ACCESS
+```
+
+| Call | Endpoint | Answers |
+| --- | --- | --- |
+| `getUser()` | `GET /api/v1/user` | The platform role: `admin` is an Open Earth Foundation administrator |
+| `getAccessStatus()` | `GET /api/v1/user/access-status` | The first that applies: organization owner, project admin, collaborator on a city, with that `organizationId` and `projectId` |
+| `checkAccess(context)` | `GET /api/v1/user/permissions` | For the most specific of `inventoryId`, `cityId`, `projectId`, `organizationId`: `hasAccess` and the role there (`ORG_ADMIN`, `PROJECT_ADMIN`, `COLLABORATOR`, `PUBLIC_READER`, `NO_ACCESS`) |
+
+A role the SDK does not know reads as the least access: `user` for the platform role, `NO_ACCESS` in a context. A 401 from CityCatalyst throws `login_required`.
+
+## Building blocks
+
+`createAuthClient` is built from these, exported for apps with other needs: `fetchDiscovery`, `createAuthorizationRequest`, `parseCallback`, `exchangeCode`, `refreshTokens`, `verifyIdToken`, `Jwks`, `revokeRefreshToken` and `createEndSessionUrl`. `exchangeCode` throws `invalid_id_token` when the id_token is missing or fails a check: never read claims from an id_token yourself.
 
 ## Develop
 
