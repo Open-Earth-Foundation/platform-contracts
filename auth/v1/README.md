@@ -102,12 +102,15 @@ For a resource server that needs to know a token is still active ([RFC 7662](htt
 
 ## Roles and permissions
 
-**Tokens identify a user. They do not say what the user may do.** Roles, organization, project and city membership, and permissions stay in CityCatalyst. Apps ask its API with the user's access token. Both endpoints are in the [v1 OpenAPI](../../openapi/v1/citycatalyst-api.json) and covered by its compatibility guarantee:
+**Tokens identify a user. They do not say what the user may do.** Roles, organization, project and city membership, and permissions stay in CityCatalyst. Apps ask its API with the user's access token. These endpoints are in the [v1 OpenAPI](../../openapi/v1/citycatalyst-api.json) and covered by its compatibility guarantee:
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /api/v1/user/access-status` | The user's `role` (`Admin`, `User`, `Viewer`) and `permissions` |
-| `GET /api/v1/user/permissions?organizationId=&projectId=&cityId=&inventoryId=` | Access for one context |
+| `GET /api/v1/user` | The platform `role`: `admin` (an Open Earth Foundation administrator) or `user` |
+| `GET /api/v1/user/access-status` | How the user takes part: `isOrgOwner`, `isProjectAdmin` or `isCollaborator` (the first that applies), with that `organizationId` and `projectId` |
+| `GET /api/v1/user/permissions?organizationId=&projectId=&cityId=&inventoryId=` | Access for the most specific context given: `hasAccess` and `userRole` (`ORG_ADMIN`, `PROJECT_ADMIN`, `COLLABORATOR`, `PUBLIC_READER`, `NO_ACCESS`) |
+
+Apps must treat a role they do not know as no access. The response schemas are in the OpenAPI snapshot from CityCatalyst [#3582](https://github.com/Open-Earth-Foundation/CityCatalyst/pull/3582) on.
 
 CityCatalyst accepts these tokens when it is configured with the issuer's JWKS (`OAUTH_JWKS_URI`, CC-1278).
 
