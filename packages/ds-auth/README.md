@@ -1,8 +1,8 @@
 # @open-earth-foundation/ds-auth
 
-Sign users in to Digital Service apps through the platform identity service ([core-identity-service](https://github.com/Open-Earth-Foundation/core-identity-service)). It implements the [auth contract](../../auth/v1/README.md), so apps never handle OAuth details themselves. No runtime dependencies: it uses `fetch` and Web Crypto, in browsers and in Node 22.
+Sign users in to Digital Service apps through the platform identity service ([core-identity-service](https://github.com/Open-Earth-Foundation/core-identity-service)). It implements the [auth contract](../../auth/v1/README.md), so apps never handle OAuth details themselves. No runtime dependencies: it uses `fetch` and Web Crypto (Node 22, or any server runtime that has them).
 
-> **Where the token calls run.** Discovery, the JWKS and the token endpoint are `fetch` calls. The identity service does not send CORS headers yet, so a browser app on another origin cannot make them. Until it does, run them on the app's own server (a Next.js route handler, for example). The sign-in redirect itself is a normal page navigation and works from anywhere.
+> **Run it on the app's server.** Discovery, the JWKS, the code exchange and refreshes all happen on the app's own server (a Next.js route handler, for example). The browser only navigates: to the app's login route, to the identity sign-in page, and back to the app's callback route. Tokens never reach the browser; the app keeps them in its own server session and adds the access token when it calls APIs. This needs no CORS on the identity service.
 
 **Status: 0.1, in progress ([CC-1186](https://linear.app/openearth/issue/CC-1186)).** The building blocks below work and are tested. The ready-made client that ties them together is next.
 
@@ -13,7 +13,7 @@ Sign users in to Digital Service apps through the platform identity service ([co
 | Sign-in request and silent sign-in (`prompt=none`): `createAuthorizationRequest`, `parseCallback` | Done |
 | Code exchange and refresh with rotation: `exchangeCode`, `refreshTokens` | Done |
 | id_token check on sign-in: RS256 with the JWKS `kid`, `typ` JWT, `iss`, `aud` = client id, `exp`, `nonce`: `verifyIdToken`, run by `exchangeCode` | Done |
-| `createAuthClient`: keeps the pending sign-in and tokens, refreshes before expiry, one refresh at a time | Next |
+| `createAuthClient` for the app server: keeps the pending sign-in and the tokens in the server session, refreshes before expiry, one refresh at a time | Next |
 | Sign-out: `end_session_endpoint` and revoking the refresh token | Next |
 | Roles and permissions from CityCatalyst (`/api/v1/user/access-status`, `/api/v1/user/permissions`) | Next |
 | Access token check for APIs (JWKS, `typ: at+jwt`, issuer, audience, scope) | Next |
@@ -33,33 +33,52 @@ npm install @open-earth-foundation/ds-auth
 
 ## Use the building blocks
 
+Two routes on the app's server. This example uses Next.js route handlers; any server works the same way.
+
 ```ts
-import { createAuthorizationRequest, exchangeCode, fetchDiscovery, parseCallback } from "@open-earth-foundation/ds-auth";
+// app/auth/login/route.ts: send the user to sign in.
+import { cookies } from "next/headers";
+import { createAuthorizationRequest, fetchDiscovery } from "@open-earth-foundation/ds-auth";
 
-const discovery = await fetchDiscovery("https://identity.example.org");
-
-// 1. Send the user to sign in. Keep `pending` until they come back.
-const { url, pending } = await createAuthorizationRequest(discovery, {
-  clientId: "crva-web",
-  redirectUri: "https://crva.example/auth/callback/",
-  scopes: ["openid", "read", "write"],
-});
-sessionStorage.setItem("ds-auth", JSON.stringify(pending));
-location.assign(url);
-
-// 2. On the redirect URI: check the callback, then exchange the code.
-//    Run the exchange on the app's server until identity sends CORS headers (see above).
-const saved = JSON.parse(sessionStorage.getItem("ds-auth")!);
-const { code } = parseCallback(location.href, saved);
-const signIn = await exchangeCode(discovery, { clientId: "crva-web", code, pending: saved });
-
-// 3. Signed in. With `openid`, exchangeCode has already verified the id_token
-//    (signature, iss, aud, exp, nonce) and rejects the sign-in otherwise.
-signIn.user?.sub;   // the user id, equal to User.userId in CityCatalyst
-signIn.accessToken; // for API calls: Authorization: Bearer …
+export async function GET() {
+  const discovery = await fetchDiscovery(process.env.IDENTITY_ISSUER!);
+  const { url, pending } = await createAuthorizationRequest(discovery, {
+    clientId: "crva-web",
+    redirectUri: "https://crva.example/auth/callback/",
+    scopes: ["openid", "read", "write"],
+  });
+  // Keep `pending` until the user comes back. It holds the PKCE verifier, so httpOnly.
+  (await cookies()).set("ds-auth-pending", JSON.stringify(pending), {
+    httpOnly: true, secure: true, sameSite: "lax", path: "/auth", maxAge: 600,
+  });
+  return Response.redirect(url);
+}
 ```
 
-`exchangeCode` throws an `AuthError` with code `invalid_id_token` when the id_token is missing or fails a check. Never read claims from an id_token yourself: use `signIn.user`, or call `verifyIdToken`. Keep one `Jwks` per app and pass it as `jwks` so keys are fetched once; an unknown `kid` fetches them again, for key rotation.
+```ts
+// app/auth/callback/route.ts: check the callback, exchange the code, start the session.
+import { cookies } from "next/headers";
+import { exchangeCode, fetchDiscovery, parseCallback } from "@open-earth-foundation/ds-auth";
+
+export async function GET(request: Request) {
+  const jar = await cookies();
+  const pending = JSON.parse(jar.get("ds-auth-pending")?.value ?? "null");
+  jar.delete("ds-auth-pending");
+  if (!pending) return new Response("Sign-in expired, try again", { status: 400 });
+
+  const discovery = await fetchDiscovery(process.env.IDENTITY_ISSUER!);
+  const { code } = parseCallback(request.url, pending);
+  const signIn = await exchangeCode(discovery, { clientId: "crva-web", code, pending });
+
+  // Signed in. With `openid`, exchangeCode has already verified the id_token
+  // (signature, iss, aud, exp, nonce) and rejects the sign-in otherwise.
+  // signIn.user.sub is the user id, equal to User.userId in CityCatalyst.
+  // Store signIn in the app's server session; give the browser only a session cookie.
+  return Response.redirect(new URL("/", request.url));
+}
+```
+
+`exchangeCode` throws an `AuthError` with code `invalid_id_token` when the id_token is missing or fails a check. Never read claims from an id_token yourself: use `signIn.user`, or call `verifyIdToken`. Keep one `Jwks` per server process and pass it as `jwks` so keys are fetched once; an unknown `kid` fetches them again, for key rotation.
 
 **Silent sign-in.** Add `prompt: "none"`. If the user has no identity session, `parseCallback` throws an `AuthError` whose `needsInteraction` is true: show a sign-in button. It must be a full-page redirect, not a hidden iframe (see the contract).
 
