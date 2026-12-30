@@ -4,7 +4,7 @@
  * `code` is the OAuth error code when the service sent one (`login_required`,
  * `consent_required`, `invalid_grant`…), or one of the SDK's own codes:
  * `state_mismatch`, `invalid_response`, `invalid_scope`, `invalid_id_token`,
- * `discovery_failed`.
+ * `invalid_token`, `insufficient_scope`, `discovery_failed`, `jwks_failed`.
  */
 export class AuthError extends Error {
   readonly code: string;

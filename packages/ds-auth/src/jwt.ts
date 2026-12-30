@@ -65,10 +65,10 @@ export class Jwks {
 
   async key(kid: string, errorCode: string): Promise<CryptoKey> {
     const firstLoad = !this.loaded;
-    await (this.loaded ??= this.load(errorCode));
+    await (this.loaded ??= this.load());
     if (!this.keys.has(kid) && !firstLoad) {
       // A kid we have not seen: the keys may have rotated since the last fetch.
-      this.loaded = this.load(errorCode);
+      this.loaded = this.load();
       await this.loaded;
     }
     const key = this.keys.get(kid);
@@ -76,7 +76,7 @@ export class Jwks {
     return key;
   }
 
-  private async load(errorCode: string): Promise<void> {
+  private async load(): Promise<void> {
     let body: { keys?: unknown };
     try {
       const response = await this.fetchFn(this.discovery.jwks_uri, { headers: { accept: "application/json" } });
@@ -84,7 +84,7 @@ export class Jwks {
       body = (await response.json()) as { keys?: unknown };
     } catch (error) {
       this.loaded = undefined;
-      throw new AuthError(errorCode, `could not read the JWKS: ${String(error)}`);
+      throw new AuthError("jwks_failed", `could not read the JWKS: ${String(error)}`);
     }
     const keys = new Map<string, Promise<CryptoKey>>();
     for (const jwk of Array.isArray(body.keys) ? (body.keys as Jwk[]) : []) {
