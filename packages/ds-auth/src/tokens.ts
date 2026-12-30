@@ -1,16 +1,23 @@
 import type { PendingSignIn } from "./authorize.js";
 import type { Discovery } from "./discovery.js";
 import { AuthError } from "./errors.js";
+import { verifyIdToken, type IdTokenClaims } from "./id-token.js";
+import type { Jwks } from "./jwt.js";
 
 /** The token endpoint's answer (auth/v1/token-response.schema.json). */
 export interface TokenSet {
   accessToken: string;
   /** Rotates: the previous one stops working. Store this one before using it. */
   refreshToken: string;
-  idToken: string | undefined;
   scope: string;
   /** Milliseconds since the epoch. */
   expiresAt: number;
+}
+
+/** A finished sign-in. With `openid`, the id_token is verified and its claims are in `user`. */
+export interface SignInResult extends TokenSet {
+  idToken: string | undefined;
+  user: IdTokenClaims | undefined;
 }
 
 interface TokenResponse {
@@ -29,7 +36,7 @@ async function requestTokens(
   body: Record<string, string>,
   fetchFn: typeof fetch,
   now: () => number,
-): Promise<TokenSet> {
+): Promise<TokenSet & { idToken: string | undefined }> {
   const response = await fetchFn(discovery.token_endpoint, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
@@ -61,14 +68,19 @@ async function requestTokens(
   };
 }
 
-/** Exchanges the code from the callback. Public client: no secret, PKCE proves it. */
-export function exchangeCode(
+/**
+ * Exchanges the code from the callback. Public client: no secret, PKCE proves it.
+ * When the sign-in asked for `openid`, the id_token is required and verified
+ * (signature, `iss`, `aud`, `exp`, `nonce`) before this resolves. Pass a shared
+ * `jwks` to reuse fetched keys.
+ */
+export async function exchangeCode(
   discovery: Discovery,
-  params: { clientId: string; code: string; pending: PendingSignIn },
+  params: { clientId: string; code: string; pending: PendingSignIn; jwks?: Jwks },
   fetchFn: typeof fetch = fetch,
   now: () => number = Date.now,
-): Promise<TokenSet> {
-  return requestTokens(
+): Promise<SignInResult> {
+  const tokens = await requestTokens(
     discovery,
     {
       grant_type: "authorization_code",
@@ -80,22 +92,35 @@ export function exchangeCode(
     fetchFn,
     now,
   );
+  if (!params.pending.scopes.includes("openid")) return { ...tokens, user: undefined };
+  if (!tokens.idToken) throw new AuthError("invalid_id_token", "openid was requested but there is no id_token");
+  const user = await verifyIdToken(tokens.idToken, {
+    discovery,
+    clientId: params.clientId,
+    nonce: params.pending.nonce,
+    fetchFn,
+    now: now(),
+    ...(params.jwks ? { jwks: params.jwks } : {}),
+  });
+  return { ...tokens, user };
 }
 
 /**
  * Gets a new access token. The answer carries a new refresh token and the one
  * sent stops working, so never refresh twice in parallel with the same token.
+ * The identity service sends no id_token on refresh; keep the user from sign-in.
  */
-export function refreshTokens(
+export async function refreshTokens(
   discovery: Discovery,
   params: { clientId: string; refreshToken: string },
   fetchFn: typeof fetch = fetch,
   now: () => number = Date.now,
 ): Promise<TokenSet> {
-  return requestTokens(
+  const { idToken: _ignored, ...tokens } = await requestTokens(
     discovery,
     { grant_type: "refresh_token", client_id: params.clientId, refresh_token: params.refreshToken },
     fetchFn,
     now,
   );
+  return tokens;
 }

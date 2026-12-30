@@ -8,4 +8,6 @@ export {
   type PendingSignIn,
   type Scope,
 } from "./authorize.js";
-export { exchangeCode, refreshTokens, type TokenSet } from "./tokens.js";
+export { verifyIdToken, type IdTokenClaims } from "./id-token.js";
+export { CLOCK_SKEW_SECONDS, decodeJwt, Jwks } from "./jwt.js";
+export { exchangeCode, refreshTokens, type SignInResult, type TokenSet } from "./tokens.js";
