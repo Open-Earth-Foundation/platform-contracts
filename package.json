@@ -11,8 +11,9 @@
   "scripts": {
     "lint:openapi": "spectral lint openapi/v1/citycatalyst-api.json --fail-severity error",
     "validate:events": "node scripts/validate-event.mjs --examples",
-    "test": "npm run lint:openapi && npm run validate:events && npm run validate:auth",
-    "validate:auth": "node scripts/validate-auth.mjs --examples"
+    "test": "npm run lint:openapi && npm run validate:events && npm run validate:auth && npm run test:sdk",
+    "validate:auth": "node scripts/validate-auth.mjs --examples",
+    "test:sdk": "npm run typecheck --workspaces && npm test --workspaces"
   },
   "dependencies": {
     "ajv": "^8.17.1",
@@ -20,5 +21,8 @@
   },
   "devDependencies": {
     "@stoplight/spectral-cli": "6.17.0"
-  }
+  },
+  "workspaces": [
+    "packages/*"
+  ]
 }
