@@ -16,7 +16,7 @@ Sign users in to Digital Service apps through the platform identity service ([co
 | `createAuthClient` for the app server: keeps the pending sign-in and the tokens in the server session, refreshes before expiry, one refresh at a time | Next |
 | Sign-out: `end_session_endpoint` and revoking the refresh token | Next |
 | Roles and permissions from CityCatalyst (`/api/v1/user/access-status`, `/api/v1/user/permissions`) | Next |
-| Access token check for APIs (JWKS, `typ: at+jwt`, issuer, audience, scope) | Next |
+| Access token check for APIs: `createAccessTokenVerifier`, `requireScope` (JWKS, `typ: at+jwt`, issuer, audience, scope) | Done |
 | Example app wired end to end (the CRVA app) | Next |
 
 ## Install
@@ -85,6 +85,34 @@ export async function GET(request: Request) {
 **Refreshing.** `refreshTokens` returns a new refresh token and the old one stops working. Save the new one first, and never run two refreshes with the same token at once. A refresh carries no id_token: keep the user from sign-in.
 
 **Roles.** Tokens only identify the user. Ask CityCatalyst's API what they may do.
+
+## Check access tokens in an API
+
+For a service that other apps call with `Authorization: Bearer`. It follows "Checking an access token" in the contract: RS256 only, `typ: at+jwt` (so an id_token is refused), the signature by `kid`, the exact issuer, the audience, `exp` and `iat` with 60 s of skew, and `read` for GET and HEAD, `write` for everything else.
+
+```ts
+import { accessTokenErrorResponse, AuthError, createAccessTokenVerifier } from "@open-earth-foundation/ds-auth";
+
+// Once per server process: discovery and the signing keys are fetched once.
+const tokens = createAccessTokenVerifier({
+  issuer: process.env.IDENTITY_ISSUER!,
+  audience: process.env.IDENTITY_AUDIENCE!, // identity's OAUTH_AUDIENCE for this environment
+});
+
+export async function POST(request: Request) {
+  let claims;
+  try {
+    claims = await tokens.verifyRequest(request); // token + scope for the method
+  } catch (error) {
+    if (error instanceof AuthError) return accessTokenErrorResponse(error); // 401, 403 or 503
+    throw error;
+  }
+  // claims.sub is the user. Decide what they may do from your own data:
+  // nothing in the token grants a right.
+}
+```
+
+`accessTokenErrorResponse` answers 401 with `WWW-Authenticate` for a bad or missing token, 403 for a missing scope, and 503 when the identity service cannot be reached, so a good token is never reported as bad. The check is offline, so a revoked grant keeps working until its access token expires (15 minutes at most). Use the introspection endpoint where that matters.
 
 ## Develop
 
