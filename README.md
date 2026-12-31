@@ -9,6 +9,12 @@ Versioned contracts for the CityCatalyst platform. Services and apps build again
 | Sign-in and tokens (identity service) | [`auth/v1/`](auth/v1/) ([contract](auth/v1/README.md), [examples](auth/v1/examples/)) |
 | Versioning and deprecation rules | [`POLICY.md`](POLICY.md) |
 
+Packages built on the contracts:
+
+| Package | What |
+| --- | --- |
+| [`@open-earth-foundation/ds-auth`](packages/ds-auth/) | Sign users in to Digital Service apps through the identity service (in progress, CC-1186) |
+
 ## Using it
 
 Pin a tag (for example `v1.0.0`) and check your system against it.
