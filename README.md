@@ -6,6 +6,7 @@ Versioned contracts for the CityCatalyst platform. Services and apps build again
 | --- | --- |
 | REST API (`/api/v1`) | [`openapi/v1/citycatalyst-api.json`](openapi/v1/citycatalyst-api.json) |
 | Webhook envelope and events | [`events/v1/`](events/v1/) ([catalog](events/v1/catalog.json), [examples](events/v1/examples/)) |
+| Sign-in and tokens (identity service) | [`auth/v1/`](auth/v1/) ([contract](auth/v1/README.md), [examples](auth/v1/examples/)) |
 | Versioning and deprecation rules | [`POLICY.md`](POLICY.md) |
 
 ## Using it
@@ -34,11 +35,19 @@ import { validateEvent } from "platform-contracts/scripts/validate-event.mjs";
 const { ok, errors } = validateEvent(envelope);
 ```
 
+**Validate identity payloads** (a discovery document, a token response, or an access token or id_token as JSON or as the raw JWT):
+
+```bash
+node scripts/validate-auth.mjs access-token token.jwt
+```
+
+Or from JavaScript: `import { validateAuth, validateJwt } from "platform-contracts/scripts/validate-auth.mjs"`.
+
 ## Developing
 
 ```bash
 npm ci
-npm test   # Spectral lint of the OpenAPI snapshot + validate event examples
+npm test   # Spectral lint of the OpenAPI snapshot + validate event and auth examples
 ```
 
 The v1 OpenAPI snapshot is generated from CityCatalyst (`app/scripts/build-swagger-doc.ts`). `info.x-source` records the app version and commit it was taken from. `info.version` is the contract version and is independent of the app version.

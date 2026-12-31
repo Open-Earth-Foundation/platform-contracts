@@ -1,8 +1,8 @@
 {
   "name": "@openearth/platform-contracts",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
-  "description": "Versioned contracts for the CityCatalyst platform: OpenAPI and webhook event schemas.",
+  "description": "Versioned contracts for the CityCatalyst platform: OpenAPI, webhook event schemas and the auth contract.",
   "type": "module",
   "license": "AGPL-3.0",
   "engines": {
@@ -11,7 +11,8 @@
   "scripts": {
     "lint:openapi": "spectral lint openapi/v1/citycatalyst-api.json --fail-severity error",
     "validate:events": "node scripts/validate-event.mjs --examples",
-    "test": "npm run lint:openapi && npm run validate:events"
+    "test": "npm run lint:openapi && npm run validate:events && npm run validate:auth",
+    "validate:auth": "node scripts/validate-auth.mjs --examples"
   },
   "dependencies": {
     "ajv": "^8.17.1",

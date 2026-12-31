@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Open-Earth-Foundation/platform-contracts/auth/v1/token-response.schema.json",
+  "title": "Token endpoint response (v1)",
+  "description": "Successful response of token_endpoint for grant_type authorization_code and refresh_token. Every response carries a new refresh token: the one sent stops working (rotation). Consumers MUST ignore unknown fields.",
+  "type": "object",
+  "required": ["access_token", "token_type", "expires_in", "refresh_token", "scope"],
+  "properties": {
+    "access_token": { "type": "string", "minLength": 1, "description": "A JWT; see access-token.schema.json." },
+    "token_type": { "const": "Bearer" },
+    "expires_in": { "type": "integer", "minimum": 1, "description": "Seconds until the access token expires. 900 in v1." },
+    "refresh_token": { "type": "string", "minLength": 1, "description": "Opaque. Valid 30 days from issue, for this client only." },
+    "scope": { "type": "string", "pattern": "^(openid|read|write)( (openid|read|write))*$" },
+    "id_token": { "type": "string", "minLength": 1, "description": "A JWT; see id-token.schema.json. Present only when the grant has the openid scope." }
+  }
+}

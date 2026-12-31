@@ -8,6 +8,7 @@ This repo holds the contracts that other systems build against. A contract here 
 | --- | --- | --- |
 | CityCatalyst REST API | `openapi/v1/citycatalyst-api.json` | All `/api/v1` paths **except** the internal prefixes below |
 | Webhook events | `events/v1/*.schema.json`, `events/v1/catalog.json` | Envelope, signature headers, and every event listed under `emitted` |
+| Auth (identity service) | `auth/v1/README.md`, `auth/v1/*.schema.json` | Discovery fields, the sign-in, refresh and sign-out rules, token claims and headers, and the checks a resource server makes. The **Not in v1** list is not covered |
 
 **Not covered** (in the snapshot for reference, but they can change at any time):
 
@@ -45,6 +46,15 @@ A major version gets a new folder (`openapi/v2/`, `events/v2/`). The previous ma
 - Removing, renaming, or changing the type of any field in the envelope or in `data`
 - Changing what an event type means or when it fires
 - Changing the signature algorithm or header names
+
+**Auth:**
+
+- Removing or renaming a claim, a discovery field or an endpoint, or changing a claim's type
+- Changing the signing algorithm, a token's `typ` header, or what `sub` identifies
+- Shortening a token or code lifetime, or dropping a supported scope, grant or client authentication method
+- Making something required that was optional (for example a new required authorization parameter)
+
+Adding an optional claim (such as `email_verified`) or a new scope is MINOR. Consumers must ignore claims they do not know.
 
 Breaking event changes ship as a **new event type** (e.g. `inventory.published.v2`), never as a silent change to the existing one. Both types are emitted during the deprecation window.
 
