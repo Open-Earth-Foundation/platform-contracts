@@ -13,7 +13,7 @@ Packages built on the contracts:
 
 | Package | What |
 | --- | --- |
-| [`@open-earth-foundation/ds-auth`](packages/ds-auth/) | Sign users in to Digital Service apps through the identity service (in progress, CC-1186) |
+| [`@open-earth-foundation/ds-auth`](packages/ds-auth/) | Sign users in to Digital Service apps through the identity service (in progress, CC-1186). [Guide for app teams](packages/ds-auth/GUIDE.md) |
 
 ## Using it
 

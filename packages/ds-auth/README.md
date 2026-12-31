@@ -4,7 +4,9 @@ Sign users in to Digital Service apps through the platform identity service ([co
 
 > **Run it on the app's server.** Discovery, the JWKS, the code exchange and refreshes all happen on the app's own server (a Next.js route handler, for example). The browser only navigates: to the app's login route, to the identity sign-in page, and back to the app's callback route. Tokens never reach the browser; the app keeps them in its own server session and adds the access token when it calls APIs. This needs no CORS on the identity service.
 
-**Status: 0.1, in progress ([CC-1186](https://linear.app/openearth/issue/CC-1186)).** Sign-in, access tokens with refresh, sign-out and roles work and are tested. The example app is next.
+**Status: 0.1, in progress ([CC-1186](https://linear.app/openearth/issue/CC-1186)).** Sign-in, access tokens with refresh, sign-out and roles work and are tested, and the CRVA signs in with them.
+
+**Adding sign-in to an app? Start with the [guide for app teams](GUIDE.md)**: registering a client, install, the routes, roles, sign-out, running it locally and troubleshooting.
 
 | Part | Status |
 | --- | --- |
@@ -17,7 +19,7 @@ Sign users in to Digital Service apps through the platform identity service ([co
 | Sign-out: `signOut` revokes the refresh token and ends the identity session (`end_session_endpoint`) | Done |
 | Roles and permissions from CityCatalyst: `createCityCatalystClient` (`/api/v1/user`, `/user/access-status`, `/user/permissions`) | Done |
 | Access token check for APIs (JWKS, `typ: at+jwt`, issuer, audience, scope) | Next |
-| Example app wired end to end (the CRVA app) | Next |
+| Example app wired end to end: the [CRVA](https://github.com/Open-Earth-Foundation/crva) | Done |
 
 ## Install
 
@@ -110,7 +112,7 @@ export async function POST() {
 }
 ```
 
-`signOut` clears the app session first, then revokes the refresh token, then returns the identity URL that ends the identity session. Every app is then signed out on its next silent sign-in. `revoked` is false when the identity service could not be reached; the user is signed out of the app anyway, and the token expires on its own. `clearSession` signs out of this app only.
+`signOut` clears the app session first, then revokes the refresh token, then returns the identity URL that ends the identity session. Identity also revokes the refresh tokens of every other app the user signed in to during that session, so each is signed out at its next refresh, within 15 minutes. `revoked` is false when the identity service could not be reached; the user is signed out of the app anyway, and the token expires on its own. `clearSession` signs out of this app only.
 
 ## Roles and permissions
 
