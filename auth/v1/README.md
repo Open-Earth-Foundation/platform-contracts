@@ -53,6 +53,7 @@ The session cookie is host-only and `SameSite=Lax` on the identity host. **Silen
 - Refresh tokens **rotate**: the one you sent stops working. Store the new one before using it, and do not refresh twice in parallel with the same token.
 - A refresh token is valid for **30 days** from when it was issued, and only for the client it was issued to.
 - Revoke one at `revocation_endpoint` when the user signs out of the app.
+- `invalid_grant` on a refresh means the session has ended: revoked, expired, already used, or the user signed out in another app. Sign the user in again.
 
 ## Tokens
 
@@ -95,7 +96,8 @@ For a resource server that needs to know a token is still active ([RFC 7662](htt
 
 [RP-initiated logout](https://openid.net/specs/openid-connect-rpinitiated-1_0.html): send the browser to `end_session_endpoint` with `client_id` and `post_logout_redirect_uri`.
 
-- It ends the identity session, so every app on the platform is signed out on its next silent sign-in.
+- It ends the identity session and revokes every refresh token issued during it, for every app. Each other app's next refresh then fails with `invalid_grant`, so it signs the user out **within the access-token lifetime (15 minutes)**. Its next silent sign-in answers `login_required`.
+- An access token already issued keeps working until it expires. An API that must stop it sooner uses [introspection](#introspection).
 - `post_logout_redirect_uri` must be registered for the client exactly. If it is not, the user lands on the identity login page.
 - `id_token_hint` is accepted and not required. `state` is not returned.
 - Also revoke the app's refresh token and clear the app's own session.
